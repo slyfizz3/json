@@ -1,5 +1,5 @@
 #include "json.h"
-
+#define MAX_JSON_DEPTH 1024
 /* --- STRING -> JSON --- */
 
 static void skip_whitespace(const char **p)
@@ -110,9 +110,9 @@ json_node* create_node(json_type type)
 	return node;
 }
 
-static json_node* parse_value(const char **p);
+static json_node* parse_value(const char **p, int depth);
 
-static json_node* parse_object(const char **p)
+static json_node* parse_object(const char **p, int depth)
 {
 	if (**p != '{')
 	{
@@ -152,8 +152,8 @@ static json_node* parse_object(const char **p)
 		}
 		(*p)++;
 		skip_whitespace(p);
-		json_node *value = parse_value(p);
-		value->key = key;
+		json_node *value = parse_value(p, depth); 
+        value->key = key;
 
 		if (count >= capacity)
 		{
@@ -194,7 +194,7 @@ static json_node* parse_object(const char **p)
 	return node;
 }
 
-static json_node* parse_array(const char **p)
+static json_node* parse_array(const char **p,int depth)
 {
 	if (**p != '[')
 	{
@@ -225,7 +225,7 @@ static json_node* parse_array(const char **p)
 	while (1)
 	{
 		skip_whitespace(p);
-		json_node *element = parse_value(p);
+		json_node *element = parse_value(p, depth);
 		if (count >= capacity)
 		{
 			capacity *= 2;
@@ -238,6 +238,7 @@ static json_node* parse_array(const char **p)
 		}
 		elements[count++] = element;
 		skip_whitespace(p);
+
 		if (**p == ',')
 		{
 			(*p)++;
@@ -265,14 +266,19 @@ static json_node* parse_array(const char **p)
 	return node;
 }
 
-static json_node* parse_value(const char **p)
+static json_node* parse_value(const char **p, int depth)
 {
+	if (depth > MAX_JSON_DEPTH)
+    {
+        fprintf(stderr, "Error: Maximum JSON depth exceeded.\n");
+        exit(EXIT_FAILURE);
+    }
 	skip_whitespace(p);
 	char c = **p;
 	if (c == '{')
-		return parse_object(p);
+		return parse_object(p, depth + 1);
 	else if (c == '[')
-		return parse_array(p);
+		return parse_array(p, depth +1);
 	else if (c == '"')
 	{
 		char *str = parse_string_literal(p);
@@ -316,7 +322,7 @@ static json_node* parse_value(const char **p)
 json_node *string_to_json(char *string)
 {
 	const char *p = string;
-	json_node *root = parse_value(&p);
+	json_node *root = parse_value(&p,0);
 	skip_whitespace(&p);
 	if (*p != '\0')
 	{
